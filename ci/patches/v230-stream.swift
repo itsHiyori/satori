@@ -1,11 +1,10 @@
-import SafariServices
 import SwiftUI
 
 @available(iOS 16.0, *)
 struct BetterMelonEpisodes: View {
     let animeID: Int
     @State private var episodes: [BetterMelon.Episode] = []
-    @State private var selected: BetterMelon.Episode?
+    let title: String
     @State private var loading = true
     @State private var failed = false
     @State private var attempt = 0
@@ -21,8 +20,8 @@ struct BetterMelonEpisodes: View {
                 Text("На Bettermelon пока нет серий этого аниме.")
             } else {
                 ForEach(episodes) { episode in
-                    Button {
-                        selected = episode
+                    NavigationLink {
+                        BetterMelonEpisodeView(episode: episode, title: title)
                     } label: {
                         VStack(alignment: .leading) {
                             Text("Серия " + episode.numberText)
@@ -36,9 +35,6 @@ struct BetterMelonEpisodes: View {
         }
         .navigationTitle("Серии")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $selected) { episode in
-            BetterMelonPlayer(url: episode.watchURL).ignoresSafeArea()
-        }
         .task(id: attempt) {
             loading = true
             failed = false
@@ -55,14 +51,42 @@ struct BetterMelonEpisodes: View {
     }
 }
 
-private struct BetterMelonPlayer: UIViewControllerRepresentable {
-    let url: URL
+@available(iOS 16.0, *)
+private struct BetterMelonEpisodeView: View {
+    let episode: BetterMelon.Episode
+    let title: String
 
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        SFSafariViewController(url: url)
+    @State private var playback: BetterMelon.Playback?
+    @State private var error: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            if let playback {
+                NativeVideoPlayerScreen(url: playback.url, online: playback)
+            } else if let error {
+                VStack(spacing: 12) {
+                    Text(error)
+                    Button("Повторить") { attempt += 1 }
+                }
+                .padding()
+            } else {
+                ProgressView("Подключаю видео…")
+            }
+        }
+        .task(id: attempt) {
+            error = nil
+            do {
+                let found = try await BetterMelon.playback(for: episode, title: title)
+                try Task.checkCancellation()
+                playback = found
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error is BetterMelon.PlaybackError
+                    ? error.localizedDescription : "Не удалось загрузить видео с Bettermelon."
+            }
+        }
     }
-
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
 /// Настройки → Диагностика → «Проверки»: each check says what works on this phone. A new check is one more line in

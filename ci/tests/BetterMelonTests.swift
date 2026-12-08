@@ -62,6 +62,22 @@ enum BetterMelonTests {
         for invalid in ["{}", #"{"success":false}"#, #"{"success":true,"data":{}}"#] {
             precondition((try? BetterMelon.parse(Data(invalid.utf8), animeID: 21)) == nil)
         }
+        let metadata = #"a:{"anime":{"id":21},"episode":{"anilistId":21,"number":12.5},"subtitles":[{"url":"https://jimaku.cc/sample.ass","name":"sample.ass","size":100}]}"#
+        let source = #"b:{"data":{"provider":"demo","source":{"source":"https://video.example/master.m3u8?token=a+b&part=1","origin":"https://origin.example","referer":"https://origin.example/"}}}"#
+        func flight(_ value: String) throws -> String {
+            let payload = try JSONSerialization.data(withJSONObject: [1, value + "\n"])
+            return "<script>self.__next_f.push(" + String(decoding: payload, as: UTF8.self) + ")</script>"
+        }
+        let page = try flight(metadata) + flight(source)
+        let playback = try BetterMelon.parsePlayback(page, episode: episodes[1], title: "One Piece")
+        precondition(playback.key == "bettermelon-21-12.5")
+        precondition(playback.subtitles.count == 1 && playback.url.host == "proxy.bettermelon.ru")
+        precondition(playback.url.absoluteString.contains("%2B"))
+        let upstream = URLComponents(url: playback.url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value
+        precondition(upstream == "https://video.example/master.m3u8?token=a+b&part=1")
+        precondition((try? BetterMelon.parsePlayback(page, episode: episodes[0], title: "")) == nil)
+        let unavailable = try flight(metadata) + flight(#"b:{"data":{"source":null}}"#)
+        precondition((try? BetterMelon.parsePlayback(unavailable, episode: episodes[1], title: "")) == nil)
         if #available(macOS 12.0, iOS 15.0, *) {
             let config = URLSessionConfiguration.ephemeral
             config.protocolClasses = [EpisodeResponse.self]

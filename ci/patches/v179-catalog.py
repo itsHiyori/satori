@@ -132,7 +132,7 @@ s = once(s, '''                    VStack(alignment: .leading, spacing: 6) {
             if (shown.mediaType ?? deck.mediaType) == 1, deck.parentDeckId == nil {
                 Section {
                     if let id = animeID {
-                        NavigationLink(destination: BetterMelonEpisodes(animeID: id)) {
+                        NavigationLink(destination: BetterMelonEpisodes(animeID: id, title: shown.title)) {
                             Label("Смотреть", systemImage: "play.circle")
                         }
                     } else {
