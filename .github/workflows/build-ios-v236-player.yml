@@ -4,6 +4,8 @@ name: Build iOS v2.36 Satori (Russian dictionary)
 # The app version is set in ONE place: APP_VERSION below.
 
 on:
+  push:
+    branches: [ci-ios-native-bettermelon]
   workflow_dispatch:
     inputs:
       english:
@@ -49,7 +51,7 @@ env:
 
 jobs:
   build:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -133,7 +135,7 @@ jobs:
       - name: Download Russian dictionary from release "dict"
         if: ${{ !inputs.english }}
         env:
-          DICT_RELEASE: ${{ inputs.dict_release }}
+          DICT_RELEASE: ${{ inputs.dict_release || 'dict' }}
         run: |
           mkdir -p ours/custom-dict
           gh release download "$DICT_RELEASE" --repo "$GITHUB_REPOSITORY" --pattern '*.zip' --pattern 'jlpt_*.csv' --dir ours/custom-dict --clobber
@@ -146,8 +148,8 @@ jobs:
       - name: Replace JMdict with Russian dictionary
         if: ${{ !inputs.english }}
         env:
-          DICT_GLOB: ${{ inputs.dict_glob }}
-          DICT_CONVERTER: ${{ inputs.dict_converter }}
+          DICT_GLOB: ${{ inputs.dict_glob || 'jp-ru-*.zip' }}
+          DICT_CONVERTER: ${{ inputs.dict_converter || 'kolobok_to_jmdict.py' }}
         run: |
           set -euo pipefail
           ORIG=src/crates/yomikiri-dictionary-generator/jmdict/jmdict_english.xml
@@ -247,7 +249,7 @@ jobs:
       - name: Add example sentences to the Russian dictionary (XML)
         if: ${{ !inputs.english }}
         env:
-          DICT_GLOB: ${{ inputs.dict_glob }}
+          DICT_GLOB: ${{ inputs.dict_glob || 'jp-ru-*.zip' }}
         run: |
           set -euo pipefail
           ORIG=src/crates/yomikiri-dictionary-generator/jmdict/jmdict_english.xml
@@ -1325,7 +1327,7 @@ jobs:
           PY
 
       - name: Patch Info.plist (120 Hz display link for smoother video)
-        if: ${{ inputs.display_120hz }}
+        if: ${{ github.event_name == 'push' || inputs.display_120hz }}
         run: |
           python3 - <<'PY'
           import plistlib, pathlib
@@ -2407,6 +2409,13 @@ jobs:
           "$RUNNER_TEMP/bettermelon-tests"
           python3 "$GITHUB_WORKSPACE/ours/ci/patches/v230-stream.py"
 
+      - name: Verify Bettermelon HLS with AVFoundation
+        timeout-minutes: 3
+        continue-on-error: true
+        run: |
+          swiftc ours/ci/patches/BetterMelon.swift ours/ci/tests/BetterMelonAVSmoke.swift -o "$RUNNER_TEMP/bettermelon-av-smoke"
+          "$RUNNER_TEMP/bettermelon-av-smoke"
+
       - name: Pre-generate files that Xcode expects to already exist
         working-directory: src
         run: |
@@ -2495,8 +2504,8 @@ jobs:
           GROUP_PREFIX: group.e9b3f7cfcd7710ea
           BUNDLE_ID: app.uva7695.libra5806
           TEAM_ID: L3R6H56C8T
-          EMBED_ENTITLEMENTS: ${{ inputs.entitlements }}
-          FULL_ENTITLEMENTS: ${{ inputs.full_entitlements }}
+          EMBED_ENTITLEMENTS: ${{ github.event_name == 'push' || inputs.entitlements }}
+          FULL_ENTITLEMENTS: ${{ github.event_name == 'push' || inputs.full_entitlements }}
         run: |
           set -euo pipefail
           APP=$(find build/Build/Products -maxdepth 2 -name '*.app' | head -n1)
