@@ -264,7 +264,6 @@ struct CatalogView: View {
     @State private var results: [JitenDeck] = []
     @State private var total = 0
     @State private var loading = false
-    @State private var loadingMore = false
     @State private var message = ""
     @State private var showFilter = false
 
@@ -307,13 +306,13 @@ struct CatalogView: View {
                         queue.forget(deck.deckId)
                     }
                 }
-                if results.count < total {
+                if searchedKey == searchKey && results.count < total {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text("Загружаю ещё…").foregroundColor(.secondary)
                     }
-                    .onAppear {
-                        Task { await loadMore() }
+                    .task(id: searchKey + "|" + String(results.count)) {
+                        await loadMore()
                     }
                 }
             } header: {
@@ -342,7 +341,7 @@ struct CatalogView: View {
         .sheet(isPresented: $showFilter) {
             CatalogFilterSheet(filter: $filter)
         }
-        .task(id: query + "|" + String(type) + "|" + String(describing: filter)) {
+        .task(id: searchKey) {
             await search()
         }
     }
@@ -399,18 +398,23 @@ struct CatalogView: View {
     }
 
     private func loadMore() async {
-        guard !loadingMore, results.count < total else { return }
-        loadingMore = true
-        defer { loadingMore = false }
+        let key = searchKey
+        let offset = results.count
+        guard searchedKey == key, offset < total else { return }
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let page = try? await JitenAPI.browse(text, type: type, filter: filter, offset: results.count) {
-            let known = Set(results.map { $0.deckId })
-            let fresh = page.decks.filter { !known.contains($0.deckId) }
+        if let page = try? await JitenAPI.browse(text, type: type, filter: filter, offset: offset) {
+            guard !Task.isCancelled, key == searchKey, key == searchedKey, results.count == offset else { return }
+            var known = Set(results.map { $0.deckId })
+            let fresh = page.decks.filter { known.insert($0.deckId).inserted }
             results += fresh
             if fresh.isEmpty {
                 total = results.count
             }
         }
+    }
+
+    private var searchKey: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines) + "|" + String(type) + "|" + String(describing: filter)
     }
 }
 

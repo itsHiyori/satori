@@ -2401,13 +2401,10 @@ jobs:
         run: |
           python3 "$GITHUB_WORKSPACE/ours/ci/patches/v229-jimaku-safe.py"
 
-      - name: "Satori v2.30: libtorrent and the bridge (watching online)"
+      - name: Catalog playback with Bettermelon
         run: |
-          brew install ninja cmake || true
-          "$GITHUB_WORKSPACE/ours/ci/torrent/package.sh" "$GITHUB_WORKSPACE/src/safari/satori-torrent"
-
-      - name: "Satori v2.30: watching online without downloading"
-        run: |
+          swiftc ours/ci/patches/BetterMelon.swift ours/ci/tests/BetterMelonTests.swift -o "$RUNNER_TEMP/bettermelon-tests"
+          "$RUNNER_TEMP/bettermelon-tests"
           python3 "$GITHUB_WORKSPACE/ours/ci/patches/v230-stream.py"
 
       - name: Pre-generate files that Xcode expects to already exist

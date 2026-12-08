@@ -33,6 +33,7 @@ s = once(s, '''    let speechSpeed: Double?
     /// AniList for anime, TMDB for dramas and films, out of 100
     let externalRating: Double?
     let links: [JitenLink]?
+    let parentDeckId: Int?
 
     var title: String {
 ''', "deck fields")
@@ -128,6 +129,18 @@ s = once(s, '''                    VStack(alignment: .leading, spacing: 6) {
                 }
                 .padding(.vertical, 4)
             }
+            if (shown.mediaType ?? deck.mediaType) == 1, deck.parentDeckId == nil {
+                Section {
+                    if let id = animeID {
+                        NavigationLink(destination: BetterMelonEpisodes(animeID: id)) {
+                            Label("Смотреть", systemImage: "play.circle")
+                        }
+                    } else {
+                        Text("Для просмотра нужна ссылка AniList в каталоге.")
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
             about
 ''', "about section")
 s = once(s, '''    /// The grade by the known words and Jiten's speech speed.
@@ -136,6 +149,15 @@ s = once(s, '''    /// The grade by the known words and Jiten's speech speed.
         let name: String
         let value: String
         let url: URL?
+    }
+
+    private var animeID: Int? {
+        for links in [shown.links, deck.links] {
+            for link in links ?? [] where link.linkType == 4 {
+                if let id = BetterMelon.animeID(link.url) { return id }
+            }
+        }
+        return nil
     }
 
     private var genreNames: [String] {
@@ -249,8 +271,8 @@ s = once(s, '''        .navigationTitle(shown.title)
         .task {
             await load()
         }
-        .task {
-            if shikimori == nil, let mal = ShikimoriAPI.malId(deck.links) {
+        .task(id: ShikimoriAPI.malId(shown.links) ?? ShikimoriAPI.malId(deck.links)) {
+            if let mal = ShikimoriAPI.malId(shown.links) ?? ShikimoriAPI.malId(deck.links) {
                 shikimori = await ShikimoriAPI.anime(mal)
             }
         }
@@ -282,7 +304,7 @@ s = between(s, "    private func search() async {\n        let text = query.trim
             "    private func loadMore() async {", '''    private func search() async {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         // back from a title page: the list stays as it was, with its pages and progress
-        let key = text + "|" + String(type) + "|" + String(describing: filter)
+        let key = searchKey
         if key == searchedKey, !results.isEmpty {
             return
         }
@@ -355,9 +377,7 @@ s = once(s, '''            results += fresh
             if fresh.isEmpty {
                 total = results.count
             }
-            if let key = searchedKey {
-                CatalogPages.put(key, results, total)
-            }
+            CatalogPages.put(key, results, total)
 ''', "load more keeps the pages")
 hv.write_text(s, encoding="utf-8")
 print("v1.79 catalog applied")
